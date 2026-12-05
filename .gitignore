@@ -1,0 +1,20 @@
+# Local API keys and environment secrets (NEVER commit real keys)
+js/config.local.js
+.env
+.env.local
+.env.*.local
+
+# Dependencies and build artifacts
+node_modules/
+dist/
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
