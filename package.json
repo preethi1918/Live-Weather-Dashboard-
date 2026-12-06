@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/skycast.test.mjs"
+    "test": "node --test tests/*.test.mjs"
   },
   "keywords": [
     "weather",
