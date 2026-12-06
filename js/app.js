@@ -108,6 +108,32 @@ export function validateCityInput(rawInput) {
 }
 
 /**
+ * Determine whether a city search matches the currently displayed city query
+ * so unnecessary duplicate API calls are avoided (Refresh still forces re-fetch).
+ * @param {object|null} lastQuery
+ * @param {object|null} currentWeather
+ * @param {string} nextCityQuery
+ * @returns {boolean}
+ */
+export function isDuplicateCityQuery(lastQuery, currentWeather, nextCityQuery) {
+  if (!currentWeather || !lastQuery || lastQuery.type !== 'city') {
+    return false;
+  }
+  const normalizedNext = String(nextCityQuery || '').trim().toLowerCase();
+  const normalizedLast = String(lastQuery.value || '').trim().toLowerCase();
+  if (!normalizedNext) return false;
+
+  if (normalizedNext === normalizedLast) {
+    return true;
+  }
+
+  const cityCountry = currentWeather.country
+    ? `${currentWeather.city}, ${currentWeather.country}`.toLowerCase()
+    : currentWeather.city.toLowerCase();
+  return normalizedNext === cityCountry;
+}
+
+/**
  * Add a searched city to a deduplicated recent-search list capped at maxItems.
  * @param {Array<{name: string, country?: string}>} existing
  * @param {{name: string, country?: string}} entry
@@ -360,6 +386,12 @@ export function createSkyCastApp() {
         tone: 'warning',
       });
       elements.searchInput.focus();
+      return;
+    }
+
+    if (isDuplicateCityQuery(state.lastQuery, state.currentWeather, validation.query)) {
+      ui.hideStatusBanner();
+      elements.currentSection?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
       return;
     }
 
