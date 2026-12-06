@@ -1,40 +1,34 @@
 /**
- * SkyCast Local Static Server & Optional Production-Style API Proxy
+ * SkyCast Express Server & OpenWeather API Proxy
  *
  * Usage:
- *   node server.js
+ *   npm start (or node server.js)
  *
- * Serves the static SkyCast frontend over HTTP (required for ES6 modules)
- * and provides optional `/api/weather` and `/api/forecast` proxy endpoints
- * that keep OPENWEATHER_API_KEY server-side via environment variables.
+ * Serves the SkyCast static frontend and provides `/api/health`, `/api/weather`,
+ * `/api/forecast`, and `/api/air-quality` proxy endpoints so OPENWEATHER_API_KEY
+ * stays protected in server environment variables.
  */
 
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import express from 'express';
+import {
+  apiNotFoundHandler,
+  errorHandler,
+  securityHeaders,
+} from './backend/middleware/errorHandler.js';
+import { createWeatherRouter } from './backend/routes/weatherRoutes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const OPENWEATHER_BASE = 'https://api.openweathermap.org/data/2.5';
-
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.ico': 'image/x-icon',
-};
 
 /**
- * Load simple KEY=VALUE pairs from `.env` if present, without overriding existing env vars.
+ * Load KEY=VALUE pairs from `.env` if present, without overriding existing env vars.
  */
-async function loadDotEnv() {
+export async function loadDotEnv(envPath = path.join(__dirname, '.env')) {
   try {
-    const raw = await fs.readFile(path.join(__dirname, '.env'), 'utf8');
+    const raw = await fs.readFile(envPath, 'utf8');
     for (const line of raw.split(/\r?\n/)) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith('#')) continue;
@@ -47,99 +41,69 @@ async function loadDotEnv() {
       }
     }
   } catch {
-    // `.env` is optional
+    // `.env` is optional for static/direct-key development mode
   }
 }
 
 /**
- * Forward `/api/weather` or `/api/forecast` to OpenWeather using server-side API key.
+ * Block HTTP static access to server internals, dotfiles, and package metadata.
  */
-async function handleApiProxy(reqUrl, res) {
-  const apiKey = (process.env.OPENWEATHER_API_KEY || '').trim();
-  if (!apiKey || apiKey === 'your_openweather_api_key_here') {
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        cod: 500,
-        message: 'Server OPENWEATHER_API_KEY environment variable is not configured.',
-      })
-    );
+function blockSensitiveStaticPaths(req, res, next) {
+  const normalized = decodeURIComponent(req.path || '/').toLowerCase();
+  const blockedPrefixes = ['/backend', '/node_modules', '/tests', '/.git', '/.env'];
+  const blockedExact = new Set(['/server.js', '/package.json', '/package-lock.json', '/.gitignore']);
+
+  if (
+    blockedExact.has(normalized) ||
+    blockedPrefixes.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`))
+  ) {
+    res.status(403).type('text/plain').send('Forbidden');
     return;
   }
 
-  const endpoint = reqUrl.pathname === '/api/weather' ? 'weather' : 'forecast';
-  const upstreamParams = new URLSearchParams();
-
-  const city = reqUrl.searchParams.get('q');
-  const lat = reqUrl.searchParams.get('lat');
-  const lon = reqUrl.searchParams.get('lon');
-
-  if (city) {
-    upstreamParams.set('q', city);
-  } else if (lat && lon) {
-    upstreamParams.set('lat', lat);
-    upstreamParams.set('lon', lon);
-  } else {
-    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ cod: 400, message: 'Provide either ?q=CITY or ?lat=...&lon=...' }));
-    return;
-  }
-
-  upstreamParams.set('appid', apiKey);
-  upstreamParams.set('units', 'metric');
-
-  try {
-    const upstreamRes = await fetch(`${OPENWEATHER_BASE}/${endpoint}?${upstreamParams.toString()}`);
-    const body = await upstreamRes.text();
-    res.writeHead(upstreamRes.status, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(body);
-  } catch (error) {
-    res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ cod: 502, message: `Upstream OpenWeather request failed: ${error.message}` }));
-  }
+  next();
 }
 
 /**
- * Serve static project files safely from workspace root.
+ * Create the configured Express application.
+ * @param {object} [options]
+ * @returns {import('express').Express}
  */
-async function handleStaticFile(pathname, res) {
-  const safePath = pathname === '/' ? '/index.html' : pathname;
-  const resolved = path.resolve(__dirname, `.${safePath}`);
+export function createSkyCastAppServer(options = {}) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
 
-  if (!resolved.startsWith(__dirname)) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Forbidden');
-    return;
-  }
+  app.use('/api', createWeatherRouter(options));
+  app.use('/api', apiNotFoundHandler);
 
-  try {
-    const stat = await fs.stat(resolved);
-    if (stat.isDirectory()) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not found');
-      return;
-    }
-
-    const ext = path.extname(resolved).toLowerCase();
-    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    const content = await fs.readFile(resolved);
-    res.writeHead(200, { 'Content-Type': contentType });
-    res.end(content);
-  } catch {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Not found');
-  }
-}
-
-export function createSkyCastServer() {
-  return http.createServer(async (req, res) => {
-    const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    if (reqUrl.pathname === '/api/weather' || reqUrl.pathname === '/api/forecast') {
-      await handleApiProxy(reqUrl, res);
-      return;
-    }
-    await handleStaticFile(reqUrl.pathname, res);
+  app.use(blockSensitiveStaticPaths);
+  app.use('/css', express.static(path.join(__dirname, 'css')));
+  app.use('/js', express.static(path.join(__dirname, 'js')));
+  app.use('/assets', express.static(path.join(__dirname, 'assets')));
+  app.get('/', (_req, res) => {
+    res.sendFile(path.join(__dirname, 'index.html'));
   });
+  app.get('/index.html', (_req, res) => {
+    res.sendFile(path.join(__dirname, 'index.html'));
+  });
+
+  app.use((_req, res) => {
+    res.status(404).type('text/plain').send('Not found');
+  });
+
+  app.use(errorHandler);
+  return app;
+}
+
+/**
+ * Create a Node HTTP server wrapping the SkyCast Express app.
+ * @param {object} [options]
+ * @returns {import('node:http').Server}
+ */
+export function createSkyCastServer(options = {}) {
+  const app = createSkyCastAppServer(options);
+  return http.createServer(app);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -147,6 +111,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const port = Number(process.env.PORT) || 3000;
   const server = createSkyCastServer();
   server.listen(port, () => {
-    console.log(`SkyCast server running at http://localhost:${port}`);
+    console.log(`SkyCast Express server running at http://localhost:${port}`);
   });
 }
