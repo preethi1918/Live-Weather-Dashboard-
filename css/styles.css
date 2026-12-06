@@ -859,6 +859,34 @@ body[data-weather-theme='mist'] .sky-backdrop {
   gap: 6px;
 }
 
+.badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.day-night-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.day-night-pill.is-day {
+  background: #fef9c3;
+  color: #854d0e;
+}
+
+.day-night-pill.is-night {
+  background: #e0e7ff;
+  color: #312e81;
+}
+
 .location-badge {
   display: inline-flex;
   align-items: center;
@@ -953,6 +981,13 @@ body[data-weather-theme='mist'] .sky-backdrop {
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--text-secondary);
+}
+
+.condition-summary {
+  margin: 6px 0 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  line-height: 1.45;
 }
 
 .weather-icon-stage {

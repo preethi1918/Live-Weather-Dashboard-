@@ -6,6 +6,8 @@
  * status banners, and weather-adaptive background themes.
  */
 
+import { FALLBACK_WEATHER_ICON_URL } from './config.js';
+
 /**
  * Convert Celsius to Fahrenheit: F = (C × 9/5) + 32
  * @param {number} celsius
@@ -172,6 +174,57 @@ const METRIC_ICONS = {
   sunrise: '<path d="M12 2v4m-7.07 3.93 2.83 2.83M2 17h20M19.07 9.93l-2.83 2.83" /><path d="M8 17a4 4 0 0 1 8 0" />',
   sunset: '<path d="M12 6V2m-7.07 7.93 2.83 2.83M2 17h20M19.07 9.93l-2.83 2.83" /><path d="M8 17a4 4 0 0 1 8 0" />',
 };
+
+/**
+ * Create a resilient weather icon <img> that falls back cleanly without broken placeholders.
+ * @param {object} options
+ * @param {string} options.src
+ * @param {string} options.alt
+ * @param {number} options.size
+ * @param {boolean} [options.lazy=false]
+ * @returns {HTMLImageElement}
+ */
+export function createWeatherIconImg({ src, alt, size, lazy = false }) {
+  const img = document.createElement('img');
+  img.src = src || FALLBACK_WEATHER_ICON_URL;
+  img.alt = alt || 'Weather condition icon';
+  img.width = size;
+  img.height = size;
+  img.decoding = 'async';
+  if (lazy) {
+    img.loading = 'lazy';
+  }
+  img.addEventListener('error', () => {
+    if (img.dataset.fallbackApplied === '1') return;
+    img.dataset.fallbackApplied = '1';
+    img.src = FALLBACK_WEATHER_ICON_URL;
+  });
+  return img;
+}
+
+/**
+ * Build a concise, factual condition summary from real current weather data.
+ * @param {object} weather
+ * @returns {string}
+ */
+export function buildWeatherSummary(weather) {
+  const desc = weather.conditionDescription || weather.conditionMain || 'Current conditions';
+  const capitalized = desc.charAt(0).toUpperCase() + desc.slice(1);
+  const phase = weather.isDaytime ? 'Daytime' : 'Nighttime';
+  const humidityNote =
+    weather.humidity >= 80
+      ? 'high humidity'
+      : weather.humidity <= 30
+        ? 'low humidity'
+        : 'moderate humidity';
+  const windNote =
+    weather.windSpeedMs >= 10
+      ? 'breezy winds'
+      : weather.windSpeedMs >= 4
+        ? 'steady breeze'
+        : 'light winds';
+  return `${phase} outlook: ${capitalized} with ${windNote} and ${humidityNote}.`;
+}
 
 /**
  * Create the SkyCast UI Renderer controller bound to DOM elements.
@@ -378,6 +431,14 @@ export function createSkyCastUI(elements, callbacks) {
     badgeText.textContent = lastQuery?.type === 'coords' ? 'Current Location' : 'Live Weather';
     badge.appendChild(badgeText);
 
+    const phasePill = document.createElement('span');
+    phasePill.className = `day-night-pill ${weather.isDaytime ? 'is-day' : 'is-night'}`;
+    phasePill.textContent = weather.isDaytime ? 'Daytime' : 'Nighttime';
+
+    const badgeRow = document.createElement('div');
+    badgeRow.className = 'badge-row';
+    badgeRow.append(badge, phasePill);
+
     const heading = document.createElement('h1');
     heading.className = 'city-heading';
     const cityText = document.createElement('span');
@@ -400,7 +461,7 @@ export function createSkyCastUI(elements, callbacks) {
         : '';
     meta.textContent = coordsStr ? `${localTimeStr} · ${coordsStr}` : localTimeStr;
 
-    titleGroup.append(badge, heading, meta);
+    titleGroup.append(badgeRow, heading, meta);
     locationRow.appendChild(titleGroup);
 
     const tempRow = document.createElement('div');
@@ -425,15 +486,19 @@ export function createSkyCastUI(elements, callbacks) {
     minMaxSpan.textContent = `Low ${formatTemperature(weather.tempMinC, unit)} / High ${formatTemperature(weather.tempMaxC, unit)}`;
     rangeSummary.append(feelsSpan, minMaxSpan);
 
-    tempBlock.append(tempValue, condLabel, rangeSummary);
+    const summaryText = document.createElement('p');
+    summaryText.className = 'condition-summary';
+    summaryText.textContent = buildWeatherSummary(weather);
+
+    tempBlock.append(tempValue, condLabel, rangeSummary, summaryText);
 
     const iconStage = document.createElement('div');
     iconStage.className = 'weather-icon-stage';
-    const iconImg = document.createElement('img');
-    iconImg.src = weather.iconUrl;
-    iconImg.alt = `${weather.conditionDescription} weather icon`;
-    iconImg.width = 88;
-    iconImg.height = 88;
+    const iconImg = createWeatherIconImg({
+      src: weather.iconUrl,
+      alt: `${weather.conditionDescription} weather icon`,
+      size: 88,
+    });
     iconStage.appendChild(iconImg);
 
     tempRow.append(tempBlock, iconStage);
@@ -575,11 +640,12 @@ export function createSkyCastUI(elements, callbacks) {
 
       const iconWrap = document.createElement('div');
       iconWrap.className = 'forecast-icon-wrap';
-      const iconImg = document.createElement('img');
-      iconImg.src = day.iconUrl;
-      iconImg.alt = `${day.description} icon for ${day.dayName}`;
-      iconImg.width = 62;
-      iconImg.height = 62;
+      const iconImg = createWeatherIconImg({
+        src: day.iconUrl,
+        alt: `${day.description} icon for ${day.dayName}`,
+        size: 62,
+        lazy: true,
+      });
       iconWrap.appendChild(iconImg);
 
       const descEl = document.createElement('div');
