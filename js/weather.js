@@ -1,18 +1,30 @@
 /**
- * SkyCast Current Weather API Module
+ * SkyCast Current Weather & Air Quality API Module
  *
- * Handles Fetch API requests, response.ok validation, HTTP error mapping,
- * timeout/network failure detection, and current weather normalization.
+ * Handles Fetch API requests (via Express backend proxy or direct OpenWeather
+ * dev mode), response.ok validation, HTTP error mapping, timeout/network
+ * failure detection, and payload normalization.
  */
 
 import {
   APP_CONFIG,
   OPENWEATHER_BASE_URL,
+  buildAirQualityUrl,
   buildCurrentWeatherByCoordsUrl,
   buildCurrentWeatherUrl,
+  buildProxyUrl,
   getApiKey,
   getWeatherIconUrl,
+  isBackendProxyAvailable,
 } from './config.js';
+
+const AQI_LABELS = Object.freeze({
+  1: 'Good',
+  2: 'Fair',
+  3: 'Moderate',
+  4: 'Poor',
+  5: 'Very Poor',
+});
 
 /**
  * Structured error for OpenWeather API and network failures.
@@ -49,7 +61,7 @@ export function createHttpWeatherError(status, apiMessage = '') {
       status,
       title: 'Invalid API Key (401)',
       userMessage:
-        'Your OpenWeather API key was rejected (401). Please verify your key in API Key settings or js/config.local.js.',
+        'Your OpenWeather API key was rejected (401). Please verify your key in API Key settings or server .env.',
     });
   }
 
@@ -79,7 +91,7 @@ export function createHttpWeatherError(status, apiMessage = '') {
       status,
       title: `Weather Service Unavailable (${status})`,
       userMessage:
-        'The OpenWeather server encountered a temporary error. Please try again in a few moments.',
+        'The weather server encountered a temporary error. Please try again in a few moments.',
     });
   }
 
@@ -146,7 +158,7 @@ export async function fetchJsonWithTimeout(
       code: 'NETWORK_ERROR',
       title: 'Network Connection Failed',
       userMessage:
-        'Could not connect to the OpenWeather API. Check your internet connection or firewall and try again.',
+        'Could not connect to the weather service. Check your internet connection or firewall and try again.',
     });
   } finally {
     clearTimeout(timeoutId);
@@ -179,7 +191,7 @@ export async function fetchJsonWithTimeout(
 }
 
 /**
- * Ensure an OpenWeather API key is present before issuing a request.
+ * Ensure an OpenWeather API key is present before issuing a direct client-side request.
  * @param {string} [providedKey]
  * @returns {string}
  */
@@ -191,10 +203,49 @@ export function resolveRequiredApiKey(providedKey) {
       status: 401,
       title: 'API Key Required',
       userMessage:
-        'No OpenWeather API key is configured. Add your key in API Key settings or js/config.local.js.',
+        'No OpenWeather API key is configured. Add your key in API Key settings, js/config.local.js, or server .env.',
     });
   }
   return key;
+}
+
+/**
+ * Resolve whether to route a request through the Express backend proxy or direct OpenWeather API.
+ * @param {'weather'|'forecast'|'air-quality'} resource
+ * @param {{ city?: string, lat?: number, lon?: number }} query
+ * @param {object} [options]
+ * @returns {Promise<string>}
+ */
+export async function resolveRequestUrl(
+  resource,
+  query,
+  { apiKey, fetchImpl = globalThis.fetch, baseUrl, useProxy } = {}
+) {
+  let proxyEnabled = false;
+  if (typeof useProxy === 'boolean') {
+    proxyEnabled = useProxy;
+  } else if (!apiKey && !baseUrl) {
+    proxyEnabled = await isBackendProxyAvailable({ fetchImpl });
+  }
+
+  if (proxyEnabled) {
+    return buildProxyUrl(resource, query);
+  }
+
+  const key = resolveRequiredApiKey(apiKey);
+  const effectiveBaseUrl = baseUrl || OPENWEATHER_BASE_URL;
+
+  if (resource === 'air-quality') {
+    return buildAirQualityUrl(query.lat, query.lon, key, effectiveBaseUrl);
+  }
+
+  if (resource === 'forecast') {
+    throw new Error('Use forecast.js URL builders for direct forecast requests.');
+  }
+
+  return query.city
+    ? buildCurrentWeatherUrl(query.city, key, effectiveBaseUrl)
+    : buildCurrentWeatherByCoordsUrl(query.lat, query.lon, key, effectiveBaseUrl);
 }
 
 /**
@@ -203,7 +254,13 @@ export function resolveRequiredApiKey(providedKey) {
  * @returns {object}
  */
 export function normalizeCurrentWeather(data) {
-  if (!data || !data.main || !Array.isArray(data.weather) || data.weather.length === 0) {
+  if (
+    !data ||
+    !data.main ||
+    !Number.isFinite(Number(data.main.temp)) ||
+    !Array.isArray(data.weather) ||
+    data.weather.length === 0
+  ) {
     throw new WeatherApiError('Incomplete current weather payload.', {
       code: 'INVALID_PAYLOAD',
       title: 'Incomplete Weather Data',
@@ -212,6 +269,15 @@ export function normalizeCurrentWeather(data) {
   }
 
   const primaryWeather = data.weather[0];
+  const iconCode = primaryWeather.icon || '01d';
+  const dt = typeof data.dt === 'number' ? data.dt : Math.floor(Date.now() / 1000);
+  const sunrise = typeof data.sys?.sunrise === 'number' ? data.sys.sunrise : null;
+  const sunset = typeof data.sys?.sunset === 'number' ? data.sys.sunset : null;
+
+  const isDaytime =
+    sunrise !== null && sunset !== null
+      ? dt >= sunrise && dt < sunset
+      : !String(iconCode).endsWith('n');
 
   return {
     city: data.name || 'Unknown City',
@@ -221,24 +287,49 @@ export function normalizeCurrentWeather(data) {
       lon: data.coord?.lon ?? null,
     },
     tempC: Number(data.main.temp),
-    feelsLikeC: Number(data.main.feels_like),
-    tempMinC: Number(data.main.temp_min),
-    tempMaxC: Number(data.main.temp_max),
-    humidity: Number(data.main.humidity),
-    pressure: Number(data.main.pressure),
+    feelsLikeC: Number(data.main.feels_like ?? data.main.temp),
+    tempMinC: Number(data.main.temp_min ?? data.main.temp),
+    tempMaxC: Number(data.main.temp_max ?? data.main.temp),
+    humidity: Number(data.main.humidity ?? 0),
+    pressure: Number(data.main.pressure ?? 0),
     visibilityMeters: typeof data.visibility === 'number' ? data.visibility : null,
     windSpeedMs: Number(data.wind?.speed ?? 0),
     windDeg: typeof data.wind?.deg === 'number' ? data.wind.deg : null,
     cloudsPct: typeof data.clouds?.all === 'number' ? data.clouds.all : null,
     conditionMain: primaryWeather.main || 'Clear',
     conditionDescription: primaryWeather.description || primaryWeather.main || 'Clear sky',
-    iconCode: primaryWeather.icon || '01d',
-    iconUrl: getWeatherIconUrl(primaryWeather.icon || '01d'),
-    sunrise: typeof data.sys?.sunrise === 'number' ? data.sys.sunrise : null,
-    sunset: typeof data.sys?.sunset === 'number' ? data.sys.sunset : null,
+    iconCode,
+    iconUrl: getWeatherIconUrl(iconCode),
+    sunrise,
+    sunset,
+    isDaytime,
     timezoneOffset: typeof data.timezone === 'number' ? data.timezone : 0,
-    dt: typeof data.dt === 'number' ? data.dt : Math.floor(Date.now() / 1000),
+    dt,
     fetchedAt: Date.now(),
+  };
+}
+
+/**
+ * Normalize OpenWeather Air Pollution API JSON into an AQI summary object.
+ * @param {any} data
+ * @returns {object|null}
+ */
+export function normalizeAirQuality(data) {
+  const entry = data?.list?.[0];
+  const aqi = Number(entry?.main?.aqi);
+  if (!Number.isInteger(aqi) || aqi < 1 || aqi > 5) {
+    return null;
+  }
+
+  const components = entry.components || {};
+  return {
+    aqi,
+    label: AQI_LABELS[aqi] || 'Unknown',
+    pm25: Number.isFinite(Number(components.pm2_5)) ? Number(components.pm2_5) : null,
+    pm10: Number.isFinite(Number(components.pm10)) ? Number(components.pm10) : null,
+    o3: Number.isFinite(Number(components.o3)) ? Number(components.o3) : null,
+    no2: Number.isFinite(Number(components.no2)) ? Number(components.no2) : null,
+    dt: typeof entry.dt === 'number' ? entry.dt : null,
   };
 }
 
@@ -246,17 +337,13 @@ export function normalizeCurrentWeather(data) {
  * Fetch current weather by city name.
  * @param {string} city
  * @param {object} [options]
- * @param {string} [options.apiKey]
- * @param {typeof fetch} [options.fetchImpl]
- * @param {string} [options.baseUrl]
  * @returns {Promise<object>}
  */
 export async function fetchCurrentWeather(
   city,
-  { apiKey, fetchImpl = globalThis.fetch, baseUrl = OPENWEATHER_BASE_URL } = {}
+  { apiKey, fetchImpl = globalThis.fetch, baseUrl, useProxy } = {}
 ) {
-  const key = resolveRequiredApiKey(apiKey);
-  const url = buildCurrentWeatherUrl(city, key, baseUrl);
+  const url = await resolveRequestUrl('weather', { city }, { apiKey, fetchImpl, baseUrl, useProxy });
   const payload = await fetchJsonWithTimeout(url, { fetchImpl });
   return normalizeCurrentWeather(payload);
 }
@@ -266,18 +353,39 @@ export async function fetchCurrentWeather(
  * @param {number} lat
  * @param {number} lon
  * @param {object} [options]
- * @param {string} [options.apiKey]
- * @param {typeof fetch} [options.fetchImpl]
- * @param {string} [options.baseUrl]
  * @returns {Promise<object>}
  */
 export async function fetchCurrentWeatherByCoords(
   lat,
   lon,
-  { apiKey, fetchImpl = globalThis.fetch, baseUrl = OPENWEATHER_BASE_URL } = {}
+  { apiKey, fetchImpl = globalThis.fetch, baseUrl, useProxy } = {}
 ) {
-  const key = resolveRequiredApiKey(apiKey);
-  const url = buildCurrentWeatherByCoordsUrl(lat, lon, key, baseUrl);
+  const url = await resolveRequestUrl(
+    'weather',
+    { lat, lon },
+    { apiKey, fetchImpl, baseUrl, useProxy }
+  );
   const payload = await fetchJsonWithTimeout(url, { fetchImpl });
   return normalizeCurrentWeather(payload);
+}
+
+/**
+ * Fetch live Air Quality Index (AQI) for coordinates.
+ * @param {number} lat
+ * @param {number} lon
+ * @param {object} [options]
+ * @returns {Promise<object|null>}
+ */
+export async function fetchAirQualityByCoords(
+  lat,
+  lon,
+  { apiKey, fetchImpl = globalThis.fetch, baseUrl, useProxy } = {}
+) {
+  const url = await resolveRequestUrl(
+    'air-quality',
+    { lat, lon },
+    { apiKey, fetchImpl, baseUrl, useProxy }
+  );
+  const payload = await fetchJsonWithTimeout(url, { fetchImpl });
+  return normalizeAirQuality(payload);
 }
