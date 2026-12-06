@@ -266,6 +266,10 @@ export function createSkyCastUI(elements, callbacks) {
 
   function clearWeatherDisplay() {
     elements.currentSection.replaceChildren();
+    if (elements.hourlySection) {
+      elements.hourlySection.replaceChildren();
+      elements.hourlySection.hidden = true;
+    }
     elements.forecastSection.replaceChildren();
     elements.currentSection.hidden = true;
     elements.forecastSection.hidden = true;
@@ -597,6 +601,70 @@ export function createSkyCastUI(elements, callbacks) {
     elements.currentSection.hidden = false;
   }
 
+  function renderHourlyForecast({ forecast, unit }) {
+    if (!elements.hourlySection) return;
+    if (!forecast || !Array.isArray(forecast.hourly) || forecast.hourly.length === 0) {
+      elements.hourlySection.hidden = true;
+      return;
+    }
+
+    elements.hourlySection.replaceChildren();
+
+    const header = document.createElement('div');
+    header.className = 'section-header';
+
+    const title = document.createElement('h2');
+    title.className = 'section-title';
+    title.textContent = 'Next 24 Hours';
+
+    const subtitle = document.createElement('p');
+    subtitle.className = 'section-subtitle';
+    subtitle.textContent = '3-hour interval outlook in city local time';
+
+    header.append(title, subtitle);
+
+    const strip = document.createElement('div');
+    strip.className = 'hourly-grid';
+
+    for (const slot of forecast.hourly) {
+      const card = document.createElement('article');
+      card.className = 'hourly-card';
+
+      const timeEl = document.createElement('div');
+      timeEl.className = 'hourly-time';
+      timeEl.textContent = slot.timeLabel;
+
+      const dayEl = document.createElement('div');
+      dayEl.className = 'hourly-day';
+      dayEl.textContent = slot.dayLabel;
+
+      const iconImg = createWeatherIconImg({
+        src: slot.iconUrl,
+        alt: `${slot.description} at ${slot.timeLabel}`,
+        size: 46,
+        lazy: true,
+      });
+
+      const tempEl = document.createElement('div');
+      tempEl.className = 'hourly-temp';
+      tempEl.textContent = formatTemperature(slot.tempC, unit);
+
+      card.append(timeEl, dayEl, iconImg, tempEl);
+
+      if (typeof slot.rainChancePct === 'number') {
+        const popEl = document.createElement('span');
+        popEl.className = 'precip-pill';
+        popEl.textContent = `${slot.rainChancePct}% rain`;
+        card.appendChild(popEl);
+      }
+
+      strip.appendChild(card);
+    }
+
+    elements.hourlySection.append(header, strip);
+    elements.hourlySection.hidden = false;
+  }
+
   function renderForecast({ forecast, unit }) {
     if (!forecast || !Array.isArray(forecast.days) || forecast.days.length === 0) {
       elements.forecastSection.hidden = true;
@@ -685,7 +753,16 @@ export function createSkyCastUI(elements, callbacks) {
 
       minmax.append(minItem, maxItem);
 
-      card.append(dayBlock, iconWrap, descEl, avgEl, minmax);
+      card.append(dayBlock, iconWrap, descEl, avgEl);
+
+      if (typeof day.rainChancePct === 'number') {
+        const popBadge = document.createElement('span');
+        popBadge.className = 'precip-pill';
+        popBadge.textContent = `Rain chance: ${day.rainChancePct}%`;
+        card.appendChild(popBadge);
+      }
+
+      card.appendChild(minmax);
       grid.appendChild(card);
     }
 
@@ -712,6 +789,10 @@ export function createSkyCastUI(elements, callbacks) {
       unit: state.unit,
       lastQuery: state.lastQuery,
     });
+    renderHourlyForecast({
+      forecast: state.forecast,
+      unit: state.unit,
+    });
     renderForecast({
       forecast: state.forecast,
       unit: state.unit,
@@ -730,6 +811,7 @@ export function createSkyCastUI(elements, callbacks) {
     showStatusBanner,
     renderRecentSearches,
     renderCurrentWeather,
+    renderHourlyForecast,
     renderForecast,
     applyDynamicTheme,
     syncUnitButtons,

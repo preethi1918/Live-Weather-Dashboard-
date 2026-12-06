@@ -163,6 +163,7 @@ export function createSkyCastApp() {
     loadingSkeleton: document.getElementById('loading-skeleton'),
     welcomeState: document.getElementById('welcome-state'),
     currentSection: document.getElementById('current-weather-section'),
+    hourlySection: document.getElementById('hourly-forecast-section'),
     forecastSection: document.getElementById('forecast-section'),
     apiModal: document.getElementById('api-key-modal'),
     apiKeyForm: document.getElementById('api-key-form'),
@@ -410,6 +411,10 @@ export function createSkyCastApp() {
         weather: state.currentWeather,
         unit: state.unit,
         lastQuery: state.lastQuery,
+      });
+      ui.renderHourlyForecast({
+        forecast: state.forecast,
+        unit: state.unit,
       });
       ui.renderForecast({
         forecast: state.forecast,
