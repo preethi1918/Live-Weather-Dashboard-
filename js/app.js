@@ -162,6 +162,7 @@ export function createSkyCastApp() {
     recentSection: document.getElementById('recent-searches-section'),
     statusBanner: document.getElementById('status-banner'),
     loadingSkeleton: document.getElementById('loading-skeleton'),
+    loadingMessage: document.getElementById('loading-message'),
     welcomeState: document.getElementById('welcome-state'),
     currentSection: document.getElementById('current-weather-section'),
     hourlySection: document.getElementById('hourly-forecast-section'),
@@ -281,7 +282,11 @@ export function createSkyCastApp() {
 
     ui.hideStatusBanner();
     clearWeatherState();
-    ui.setLoadingState(true, Boolean(state.lastQuery));
+    const loadingLabel =
+      querySpec.type === 'coords'
+        ? 'Fetching live weather for your coordinates...'
+        : `Fetching live weather for ${querySpec.value}...`;
+    ui.setLoadingState(true, Boolean(state.lastQuery), loadingLabel);
 
     try {
       const [currentWeather, forecast] =
@@ -378,7 +383,7 @@ export function createSkyCastApp() {
     state.isLoading = true;
     ui.hideStatusBanner();
     clearWeatherState();
-    ui.setLoadingState(true, Boolean(state.lastQuery));
+    ui.setLoadingState(true, Boolean(state.lastQuery), 'Detecting your current location...');
 
     navigator.geolocation.getCurrentPosition(
       (position) => {

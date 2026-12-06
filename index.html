@@ -202,9 +202,13 @@
       id="loading-skeleton"
       class="loading-skeleton"
       aria-label="Loading weather forecast"
-      aria-hidden="true"
+      aria-live="polite"
       hidden
     >
+      <div class="loading-status-bar card-surface" role="status">
+        <span class="loading-spinner" aria-hidden="true"></span>
+        <span id="loading-message" class="loading-message">Fetching live weather data...</span>
+      </div>
       <div class="skeleton-hero card-surface">
         <div class="skeleton-row">
           <div class="skeleton-col">

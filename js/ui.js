@@ -277,10 +277,16 @@ export function createSkyCastUI(elements, callbacks) {
     elements.body.setAttribute('data-weather-theme', 'default');
   }
 
-  function setLoadingState(loading, hasLastQuery) {
+  function setLoadingState(loading, hasLastQuery, message = 'Fetching live weather data...') {
     elements.main.setAttribute('aria-busy', String(loading));
     elements.loadingSkeleton.hidden = !loading;
+    if (elements.loadingMessage) {
+      elements.loadingMessage.textContent = message;
+    }
     elements.searchSubmitBtn.disabled = loading;
+    if (elements.searchInput) {
+      elements.searchInput.readOnly = loading;
+    }
     elements.geolocateBtn.disabled = loading;
     elements.refreshBtn.disabled = loading || !hasLastQuery;
     elements.refreshBtn.classList.toggle('is-spinning', loading);
