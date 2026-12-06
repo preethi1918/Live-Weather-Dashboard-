@@ -497,7 +497,12 @@ export function createSkyCastApp() {
     elements.apiKeyFeedback.textContent = '';
     elements.apiKeyFeedback.classList.remove('is-error');
     const localConfigKey = globalThis.__SKYCAST_LOCAL_CONFIG__?.OPENWEATHER_API_KEY || '';
-    const storedKey = globalThis.localStorage?.getItem(STORAGE_KEYS.API_KEY) || '';
+    let storedKey = '';
+    try {
+      storedKey = globalThis.localStorage?.getItem(STORAGE_KEYS.API_KEY) || '';
+    } catch {
+      storedKey = '';
+    }
     elements.apiKeyInput.value = storedKey;
 
     if (state.proxyAvailable) {
@@ -534,6 +539,11 @@ export function createSkyCastApp() {
       link.addEventListener('click', (event) => {
         elements.navLinks.forEach((item) => item.classList.remove('is-active'));
         link.classList.add('is-active');
+
+        if (elements.navbarControls?.classList.contains('is-open')) {
+          elements.navbarControls.classList.remove('is-open');
+          elements.navToggleBtn?.setAttribute('aria-expanded', 'false');
+        }
 
         const targetId = link.getAttribute('href')?.replace('#', '');
         if (targetId === 'forecast-section' && elements.forecastSection.hidden) {
@@ -596,6 +606,9 @@ export function createSkyCastApp() {
       }
 
       saveApiKey(key);
+      if (elements.apiSetupCallout) {
+        elements.apiSetupCallout.hidden = true;
+      }
       updateApiSetupCallout();
       closeApiModal();
       ui.showStatusBanner({

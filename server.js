@@ -49,7 +49,14 @@ export async function loadDotEnv(envPath = path.join(__dirname, '.env')) {
  * Block HTTP static access to server internals, dotfiles, and package metadata.
  */
 function blockSensitiveStaticPaths(req, res, next) {
-  const normalized = decodeURIComponent(req.path || '/').toLowerCase();
+  let normalized;
+  try {
+    normalized = decodeURIComponent(req.path || '/').toLowerCase();
+  } catch {
+    res.status(400).type('text/plain').send('Bad Request');
+    return;
+  }
+
   const blockedPrefixes = ['/backend', '/node_modules', '/tests', '/.git', '/.env'];
   const blockedExact = new Set(['/server.js', '/package.json', '/package-lock.json', '/.gitignore']);
 

@@ -147,5 +147,8 @@ test('Express static server serves frontend files and blocks sensitive backend f
       const blocked = await fetch(`${baseUrl}${sensitivePath}`);
       assert.equal(blocked.status, 403, `Expected ${sensitivePath} to be blocked with 403`);
     }
+
+    const malformedUri = await fetch(`${baseUrl}/%E0%A4%A`);
+    assert.equal(malformedUri.status, 400);
   });
 });
