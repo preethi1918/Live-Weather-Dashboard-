@@ -12,8 +12,17 @@
     "openweather",
     "fetch-api",
     "vanilla-javascript",
+    "express",
     "dashboard"
   ],
+  "author": "Preethi R",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/preethi1918/Live-Weather-Dashboard-.git"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "license": "MIT",
   "dependencies": {
     "express": "^5.3.0"
