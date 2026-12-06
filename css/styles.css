@@ -172,51 +172,72 @@ a:hover {
 
 body[data-weather-theme='clear-day'] .sky-backdrop {
   background:
-    radial-gradient(circle at 84% 12%, rgba(254, 240, 138, 0.42) 0%, transparent 38%),
-    radial-gradient(circle at 15% 18%, rgba(125, 211, 252, 0.45) 0%, transparent 48%),
-    linear-gradient(180deg, #ffffff 0%, #f0f9ff 52%, #e0f2fe 100%);
+    radial-gradient(circle at 84% 12%, rgba(253, 224, 71, 0.5) 0%, transparent 40%),
+    radial-gradient(circle at 16% 18%, rgba(125, 211, 252, 0.55) 0%, transparent 50%),
+    linear-gradient(160deg, #eff8ff 0%, #dbeafe 48%, #fef9c3 100%);
 }
 
 body[data-weather-theme='clear-night'] .sky-backdrop {
   background:
-    radial-gradient(circle at 85% 14%, rgba(147, 197, 253, 0.38) 0%, transparent 40%),
-    radial-gradient(circle at 14% 22%, rgba(199, 210, 254, 0.38) 0%, transparent 46%),
-    linear-gradient(180deg, #ffffff 0%, #f1f5ff 52%, #e4ecff 100%);
+    radial-gradient(circle at 82% 14%, rgba(56, 189, 248, 0.22) 0%, transparent 40%),
+    radial-gradient(circle at 18% 24%, rgba(99, 102, 241, 0.28) 0%, transparent 48%),
+    linear-gradient(180deg, #0b1633 0%, #10244d 52%, #172554 100%);
 }
 
 body[data-weather-theme='clouds'] .sky-backdrop {
   background:
-    radial-gradient(circle at 20% 10%, rgba(203, 213, 225, 0.45) 0%, transparent 46%),
-    radial-gradient(circle at 82% 18%, rgba(186, 230, 253, 0.48) 0%, transparent 48%),
-    linear-gradient(180deg, #ffffff 0%, #f4f8fc 55%, #e8f1fb 100%);
+    radial-gradient(circle at 20% 10%, rgba(148, 163, 184, 0.35) 0%, transparent 48%),
+    radial-gradient(circle at 82% 18%, rgba(186, 230, 253, 0.5) 0%, transparent 50%),
+    linear-gradient(180deg, #f8fafc 0%, #e2e8f0 52%, #dbeafe 100%);
 }
 
 body[data-weather-theme='rain'] .sky-backdrop {
   background:
-    radial-gradient(circle at 18% 12%, rgba(147, 197, 253, 0.48) 0%, transparent 45%),
-    radial-gradient(circle at 84% 16%, rgba(165, 243, 252, 0.36) 0%, transparent 48%),
-    linear-gradient(180deg, #ffffff 0%, #eef6ff 52%, #dbeafe 100%);
+    radial-gradient(circle at 18% 12%, rgba(96, 165, 250, 0.42) 0%, transparent 46%),
+    radial-gradient(circle at 84% 18%, rgba(103, 232, 249, 0.32) 0%, transparent 48%),
+    linear-gradient(180deg, #eff6ff 0%, #dbeafe 52%, #bfdbfe 100%);
 }
 
 body[data-weather-theme='thunderstorm'] .sky-backdrop {
   background:
-    radial-gradient(circle at 78% 10%, rgba(165, 180, 252, 0.4) 0%, transparent 42%),
-    radial-gradient(circle at 18% 16%, rgba(148, 163, 184, 0.36) 0%, transparent 46%),
-    linear-gradient(180deg, #ffffff 0%, #eff4fb 52%, #e2e8f6 100%);
+    radial-gradient(circle at 78% 12%, rgba(129, 140, 248, 0.28) 0%, transparent 42%),
+    radial-gradient(circle at 18% 18%, rgba(56, 189, 248, 0.2) 0%, transparent 46%),
+    linear-gradient(180deg, #172554 0%, #1e293b 52%, #0f172a 100%);
 }
 
 body[data-weather-theme='snow'] .sky-backdrop {
   background:
-    radial-gradient(circle at 20% 15%, rgba(224, 242, 254, 0.85) 0%, transparent 48%),
-    radial-gradient(circle at 82% 15%, rgba(241, 245, 249, 0.9) 0%, transparent 48%),
-    linear-gradient(180deg, #ffffff 0%, #f8fbff 55%, #edf6ff 100%);
+    radial-gradient(circle at 20% 15%, rgba(224, 242, 254, 0.9) 0%, transparent 50%),
+    radial-gradient(circle at 82% 15%, rgba(241, 245, 249, 0.95) 0%, transparent 50%),
+    linear-gradient(180deg, #ffffff 0%, #f0f9ff 55%, #e0f2fe 100%);
 }
 
 body[data-weather-theme='mist'] .sky-backdrop {
   background:
-    radial-gradient(circle at 30% 14%, rgba(226, 232, 240, 0.6) 0%, transparent 50%),
+    radial-gradient(circle at 30% 14%, rgba(203, 213, 225, 0.55) 0%, transparent 52%),
     radial-gradient(circle at 80% 20%, rgba(207, 250, 254, 0.45) 0%, transparent 48%),
-    linear-gradient(180deg, #ffffff 0%, #f5f8fb 55%, #eaeff6 100%);
+    linear-gradient(180deg, #f8fafc 0%, #eef2f6 55%, #e2e8f0 100%);
+}
+
+/* Ensure crisp readability on dark atmospheric skies (Night & Thunderstorm) */
+body[data-weather-theme='clear-night'] .section-header .section-title,
+body[data-weather-theme='thunderstorm'] .section-header .section-title {
+  color: #f8fafc;
+}
+
+body[data-weather-theme='clear-night'] .section-header .section-subtitle,
+body[data-weather-theme='thunderstorm'] .section-header .section-subtitle {
+  color: #cbd5e1;
+}
+
+body[data-weather-theme='clear-night'] .card-surface,
+body[data-weather-theme='thunderstorm'] .card-surface,
+body[data-weather-theme='clear-night'] .forecast-card,
+body[data-weather-theme='thunderstorm'] .forecast-card,
+body[data-weather-theme='clear-night'] .hourly-card,
+body[data-weather-theme='thunderstorm'] .hourly-card {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(255, 255, 255, 0.45);
 }
 
 /* Container */
