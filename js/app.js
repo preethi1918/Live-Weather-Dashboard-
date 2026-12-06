@@ -26,6 +26,7 @@ import {
 } from './forecast.js';
 import {
   celsiusToFahrenheit,
+  convertTemperature,
   createSkyCastUI,
   fahrenheitToCelsius,
   formatCityDateTime,
@@ -39,6 +40,7 @@ import {
 
 export {
   celsiusToFahrenheit,
+  convertTemperature,
   fahrenheitToCelsius,
   formatCityDateTime,
   formatCityTime,
@@ -466,21 +468,9 @@ export function createSkyCastApp() {
     saveStoredUnit(unit);
     ui.syncUnitButtons(unit);
 
-    if (state.currentWeather) {
-      ui.renderCurrentWeather({
-        weather: state.currentWeather,
-        airQuality: state.airQuality,
-        unit: state.unit,
-        lastQuery: state.lastQuery,
-      });
-      ui.renderHourlyForecast({
-        forecast: state.forecast,
-        unit: state.unit,
-      });
-      ui.renderForecast({
-        forecast: state.forecast,
-        unit: state.unit,
-      });
+    // Re-render strictly from cached Celsius state without issuing new API calls
+    if (state.currentWeather || state.forecast) {
+      ui.renderDashboard(state);
     }
   }
 

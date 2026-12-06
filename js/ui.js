@@ -27,6 +27,25 @@ export function fahrenheitToCelsius(fahrenheit) {
 }
 
 /**
+ * Convert a temperature value between 'metric' (°C) and 'imperial' (°F).
+ * @param {number} value
+ * @param {'metric'|'imperial'} fromUnit
+ * @param {'metric'|'imperial'} toUnit
+ * @returns {number}
+ */
+export function convertTemperature(value, fromUnit, toUnit) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || fromUnit === toUnit) return num;
+  if (fromUnit === 'metric' && toUnit === 'imperial') {
+    return celsiusToFahrenheit(num);
+  }
+  if (fromUnit === 'imperial' && toUnit === 'metric') {
+    return fahrenheitToCelsius(num);
+  }
+  return num;
+}
+
+/**
  * Format a Celsius temperature into the active display unit.
  * @param {number} tempC
  * @param {'metric'|'imperial'} unit
