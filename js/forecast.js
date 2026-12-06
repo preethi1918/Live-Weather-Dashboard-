@@ -1,9 +1,10 @@
 /**
- * SkyCast Five-Day Forecast API Module
+ * SkyCast Five-Day & Hourly Forecast API Module
  *
- * Fetches the OpenWeather 5-day / 3-hour forecast API, groups 3-hour
- * observations by calendar day in the destination city's timezone,
- * and computes daily min, max, and average temperatures.
+ * Fetches the OpenWeather 5-day / 3-hour forecast API (via Express proxy or
+ * direct OpenWeather dev mode), groups 3-hour observations by calendar day in
+ * the destination city's timezone, computes daily min/max/avg temperatures and
+ * peak rain probability, and extracts the upcoming 24-hour 3-hour slots.
  */
 
 import {
@@ -11,7 +12,9 @@ import {
   OPENWEATHER_BASE_URL,
   buildForecastByCoordsUrl,
   buildForecastUrl,
+  buildProxyUrl,
   getWeatherIconUrl,
+  isBackendProxyAvailable,
 } from './config.js';
 import { WeatherApiError, fetchJsonWithTimeout, resolveRequiredApiKey } from './weather.js';
 
@@ -52,6 +55,18 @@ function formatDateKey(date) {
   const month = String(date.getUTCMonth() + 1).padStart(2, '0');
   const day = String(date.getUTCDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+/**
+ * Format short 12-hour city-local time label from shifted UTC Date (e.g. "3 PM").
+ * @param {Date} date
+ * @returns {string}
+ */
+function formatHourLabel(date) {
+  const hours = date.getUTCHours();
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const hour12 = hours % 12 || 12;
+  return `${hour12} ${period}`;
 }
 
 /**
@@ -132,10 +147,15 @@ export function groupForecastByDate(
     const temps = entries.map((e) => Number(e.main.temp));
     const minCandidates = entries.map((e) => Number(e.main.temp_min ?? e.main.temp));
     const maxCandidates = entries.map((e) => Number(e.main.temp_max ?? e.main.temp));
+    const popValues = entries
+      .map((e) => (typeof e.pop === 'number' && Number.isFinite(e.pop) ? e.pop : null))
+      .filter((val) => val !== null);
 
     const minTempC = Math.min(...minCandidates);
     const maxTempC = Math.max(...maxCandidates);
     const avgTempC = temps.reduce((sum, t) => sum + t, 0) / temps.length;
+    const rainChancePct =
+      popValues.length > 0 ? Math.round(Math.max(...popValues) * 100) : null;
 
     const weatherInfo = representative.weather?.[0] ?? {};
     // Prefer day variant icon on daily summary cards
@@ -149,6 +169,7 @@ export function groupForecastByDate(
       minTempC,
       maxTempC,
       avgTempC,
+      rainChancePct,
       conditionMain: weatherInfo.main || 'Clear',
       description: weatherInfo.description || weatherInfo.main || 'Clear sky',
       iconCode: dayIcon,
@@ -156,6 +177,47 @@ export function groupForecastByDate(
       sampleCount: entries.length,
     };
   });
+}
+
+/**
+ * Extract upcoming 3-hour intervals (next 24 hours) for the hourly forecast strip.
+ * @param {Array<any>} list
+ * @param {number} [timezoneOffsetSeconds=0]
+ * @param {number} [maxSlots=APP_CONFIG.HOURLY_SLOTS]
+ * @returns {Array<object>}
+ */
+export function extractHourlyForecast(
+  list,
+  timezoneOffsetSeconds = 0,
+  maxSlots = APP_CONFIG.HOURLY_SLOTS
+) {
+  if (!Array.isArray(list) || list.length === 0) {
+    return [];
+  }
+
+  return list
+    .filter((record) => record && typeof record.dt === 'number' && record.main)
+    .slice(0, maxSlots)
+    .map((record) => {
+      const localDate = toCityLocalDate(record.dt, timezoneOffsetSeconds);
+      const weatherInfo = record.weather?.[0] ?? {};
+      const iconCode = weatherInfo.icon || '01d';
+
+      return {
+        dt: record.dt,
+        timeLabel: formatHourLabel(localDate),
+        dayLabel: WEEKDAYS_SHORT[localDate.getUTCDay()],
+        tempC: Number(record.main.temp),
+        rainChancePct:
+          typeof record.pop === 'number' && Number.isFinite(record.pop)
+            ? Math.round(record.pop * 100)
+            : null,
+        conditionMain: weatherInfo.main || 'Clear',
+        description: weatherInfo.description || weatherInfo.main || 'Clear sky',
+        iconCode,
+        iconUrl: getWeatherIconUrl(iconCode),
+      };
+    });
 }
 
 /**
@@ -174,30 +236,53 @@ export function normalizeForecastResponse(data) {
 
   const timezoneOffset = typeof data.city?.timezone === 'number' ? data.city.timezone : 0;
   const days = groupForecastByDate(data.list, timezoneOffset, APP_CONFIG.FORECAST_DAYS);
+  const hourly = extractHourlyForecast(data.list, timezoneOffset, APP_CONFIG.HOURLY_SLOTS);
 
   return {
     city: data.city?.name || '',
     country: data.city?.country || '',
     timezoneOffset,
     days,
+    hourly,
   };
+}
+
+/**
+ * Resolve forecast request URL using Express backend proxy when available.
+ */
+async function resolveForecastUrl(
+  query,
+  { apiKey, fetchImpl = globalThis.fetch, baseUrl, useProxy } = {}
+) {
+  let proxyEnabled = false;
+  if (typeof useProxy === 'boolean') {
+    proxyEnabled = useProxy;
+  } else if (!apiKey && !baseUrl) {
+    proxyEnabled = await isBackendProxyAvailable({ fetchImpl });
+  }
+
+  if (proxyEnabled) {
+    return buildProxyUrl('forecast', query);
+  }
+
+  const key = resolveRequiredApiKey(apiKey);
+  const effectiveBaseUrl = baseUrl || OPENWEATHER_BASE_URL;
+  return query.city
+    ? buildForecastUrl(query.city, key, effectiveBaseUrl)
+    : buildForecastByCoordsUrl(query.lat, query.lon, key, effectiveBaseUrl);
 }
 
 /**
  * Fetch and aggregate the 5-day forecast by city name.
  * @param {string} city
  * @param {object} [options]
- * @param {string} [options.apiKey]
- * @param {typeof fetch} [options.fetchImpl]
- * @param {string} [options.baseUrl]
  * @returns {Promise<object>}
  */
 export async function fetchFiveDayForecast(
   city,
-  { apiKey, fetchImpl = globalThis.fetch, baseUrl = OPENWEATHER_BASE_URL } = {}
+  { apiKey, fetchImpl = globalThis.fetch, baseUrl, useProxy } = {}
 ) {
-  const key = resolveRequiredApiKey(apiKey);
-  const url = buildForecastUrl(city, key, baseUrl);
+  const url = await resolveForecastUrl({ city }, { apiKey, fetchImpl, baseUrl, useProxy });
   const payload = await fetchJsonWithTimeout(url, { fetchImpl });
   return normalizeForecastResponse(payload);
 }
@@ -207,18 +292,14 @@ export async function fetchFiveDayForecast(
  * @param {number} lat
  * @param {number} lon
  * @param {object} [options]
- * @param {string} [options.apiKey]
- * @param {typeof fetch} [options.fetchImpl]
- * @param {string} [options.baseUrl]
  * @returns {Promise<object>}
  */
 export async function fetchFiveDayForecastByCoords(
   lat,
   lon,
-  { apiKey, fetchImpl = globalThis.fetch, baseUrl = OPENWEATHER_BASE_URL } = {}
+  { apiKey, fetchImpl = globalThis.fetch, baseUrl, useProxy } = {}
 ) {
-  const key = resolveRequiredApiKey(apiKey);
-  const url = buildForecastByCoordsUrl(lat, lon, key, baseUrl);
+  const url = await resolveForecastUrl({ lat, lon }, { apiKey, fetchImpl, baseUrl, useProxy });
   const payload = await fetchJsonWithTimeout(url, { fetchImpl });
   return normalizeForecastResponse(payload);
 }
