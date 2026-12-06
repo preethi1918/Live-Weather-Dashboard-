@@ -1,16 +1,25 @@
 /**
  * SkyCast API Configuration & Constants
  *
- * Keeps endpoint URLs, storage keys, and API key resolution separate
- * from application and rendering logic.
+ * Keeps endpoint URLs, backend proxy detection, storage keys, and API key
+ * resolution separate from application and rendering logic.
  */
 
 export const OPENWEATHER_BASE_URL = 'https://api.openweathermap.org/data/2.5';
 export const OPENWEATHER_ICON_BASE_URL = 'https://openweathermap.org/img/wn';
+export const FALLBACK_WEATHER_ICON_URL = 'assets/images/weather-fallback.svg';
 
 export const API_ENDPOINTS = Object.freeze({
   CURRENT_WEATHER: `${OPENWEATHER_BASE_URL}/weather`,
   FORECAST: `${OPENWEATHER_BASE_URL}/forecast`,
+  AIR_QUALITY: `${OPENWEATHER_BASE_URL}/air_pollution`,
+});
+
+export const PROXY_ENDPOINTS = Object.freeze({
+  HEALTH: '/api/health',
+  CURRENT_WEATHER: '/api/weather',
+  FORECAST: '/api/forecast',
+  AIR_QUALITY: '/api/air-quality',
 });
 
 export const STORAGE_KEYS = Object.freeze({
@@ -22,9 +31,13 @@ export const STORAGE_KEYS = Object.freeze({
 export const APP_CONFIG = Object.freeze({
   MAX_RECENT_SEARCHES: 5,
   FORECAST_DAYS: 5,
+  HOURLY_SLOTS: 8,
   REQUEST_TIMEOUT_MS: 12000,
+  PROXY_CHECK_TIMEOUT_MS: 2000,
   DEFAULT_UNIT: 'metric',
 });
+
+let cachedProxyStatus = null;
 
 /**
  * Build the OpenWeather icon URL for a given icon code.
@@ -32,8 +45,8 @@ export const APP_CONFIG = Object.freeze({
  * @returns {string}
  */
 export function getWeatherIconUrl(iconCode) {
-  if (!iconCode || typeof iconCode !== 'string') {
-    return `${OPENWEATHER_ICON_BASE_URL}/01d@2x.png`;
+  if (!iconCode || typeof iconCode !== 'string' || !iconCode.trim()) {
+    return FALLBACK_WEATHER_ICON_URL;
   }
   return `${OPENWEATHER_ICON_BASE_URL}/${encodeURIComponent(iconCode.trim())}@2x.png`;
 }
@@ -107,7 +120,108 @@ export function buildForecastByCoordsUrl(lat, lon, apiKey, baseUrl = OPENWEATHER
 }
 
 /**
- * Resolve the active OpenWeather API key.
+ * Build the OpenWeather Air Pollution API URL for coordinates.
+ * @param {number} lat
+ * @param {number} lon
+ * @param {string} apiKey
+ * @param {string} [baseUrl=OPENWEATHER_BASE_URL]
+ * @returns {string}
+ */
+export function buildAirQualityUrl(lat, lon, apiKey, baseUrl = OPENWEATHER_BASE_URL) {
+  const params = new URLSearchParams({
+    lat: String(lat),
+    lon: String(lon),
+    appid: apiKey,
+  });
+  return `${baseUrl}/air_pollution?${params.toString()}`;
+}
+
+/**
+ * Build relative Express backend proxy URLs (no API key exposed to client).
+ * @param {'weather'|'forecast'|'air-quality'} resource
+ * @param {{ city?: string, lat?: number, lon?: number }} query
+ * @returns {string}
+ */
+export function buildProxyUrl(resource, query) {
+  const endpointMap = {
+    weather: PROXY_ENDPOINTS.CURRENT_WEATHER,
+    forecast: PROXY_ENDPOINTS.FORECAST,
+    'air-quality': PROXY_ENDPOINTS.AIR_QUALITY,
+  };
+  const basePath = endpointMap[resource] || PROXY_ENDPOINTS.CURRENT_WEATHER;
+  const params = new URLSearchParams();
+
+  if (query.city) {
+    params.set('q', query.city);
+  } else {
+    params.set('lat', String(query.lat));
+    params.set('lon', String(query.lon));
+  }
+
+  return `${basePath}?${params.toString()}`;
+}
+
+/**
+ * Check whether the Express backend proxy is available and configured with an API key.
+ * @param {object} [options]
+ * @param {typeof fetch} [options.fetchImpl=globalThis.fetch]
+ * @param {boolean} [options.force=false]
+ * @returns {Promise<boolean>}
+ */
+export async function isBackendProxyAvailable({
+  fetchImpl = globalThis.fetch,
+  force = false,
+} = {}) {
+  if (!force && cachedProxyStatus !== null) {
+    return cachedProxyStatus;
+  }
+
+  if (
+    typeof globalThis.location !== 'undefined' &&
+    globalThis.location.protocol === 'file:'
+  ) {
+    cachedProxyStatus = false;
+    return false;
+  }
+
+  if (typeof fetchImpl !== 'function') {
+    cachedProxyStatus = false;
+    return false;
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), APP_CONFIG.PROXY_CHECK_TIMEOUT_MS);
+
+  try {
+    const response = await fetchImpl(PROXY_ENDPOINTS.HEALTH, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      cachedProxyStatus = false;
+      return false;
+    }
+    const payload = await response.json();
+    cachedProxyStatus = Boolean(payload?.ok && payload?.proxyConfigured);
+    return cachedProxyStatus;
+  } catch {
+    cachedProxyStatus = false;
+    return false;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * Reset cached backend proxy detection (useful for tests).
+ */
+export function resetProxyCache() {
+  cachedProxyStatus = null;
+}
+
+/**
+ * Resolve the active OpenWeather API key for direct client-side dev mode.
  * Priority:
  *  1. Local gitignored config file (`window.__SKYCAST_LOCAL_CONFIG__.OPENWEATHER_API_KEY`)
  *  2. Browser localStorage key entered via the UI settings dialog
