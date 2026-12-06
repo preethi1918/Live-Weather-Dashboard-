@@ -150,5 +150,44 @@ test('Express static server serves frontend files and blocks sensitive backend f
 
     const malformedUri = await fetch(`${baseUrl}/%E0%A4%A`);
     assert.equal(malformedUri.status, 400);
+
+    const localCfg = await fetch(`${baseUrl}/js/config.local.js`);
+    assert.equal(localCfg.status, 200);
+    assert.match(localCfg.headers.get('content-type') || '', /application\/javascript/);
   });
+});
+
+test('Express CORS middleware allows configured origins and handles OPTIONS preflight', async () => {
+  await withTestServer(
+    {
+      getApiKey: () => 'server-only-key',
+      allowedOrigins: 'https://preethi1918.github.io, https://skycast.vercel.app',
+    },
+    async (baseUrl) => {
+      const allowedRes = await fetch(`${baseUrl}/api/health`, {
+        headers: { Origin: 'https://preethi1918.github.io' },
+      });
+      assert.equal(allowedRes.status, 200);
+      assert.equal(
+        allowedRes.headers.get('access-control-allow-origin'),
+        'https://preethi1918.github.io'
+      );
+
+      const disallowedRes = await fetch(`${baseUrl}/api/health`, {
+        headers: { Origin: 'https://evil.example' },
+      });
+      assert.equal(disallowedRes.status, 200);
+      assert.equal(disallowedRes.headers.get('access-control-allow-origin'), null);
+
+      const preflightRes = await fetch(`${baseUrl}/api/weather`, {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://skycast.vercel.app' },
+      });
+      assert.equal(preflightRes.status, 204);
+      assert.equal(
+        preflightRes.headers.get('access-control-allow-origin'),
+        'https://skycast.vercel.app'
+      );
+    }
+  );
 });

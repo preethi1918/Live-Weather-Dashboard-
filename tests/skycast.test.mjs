@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import {
   FALLBACK_WEATHER_ICON_URL,
+  buildProxyUrl,
+  getBackendBaseUrl,
   getWeatherIconUrl,
   resetProxyCache,
 } from '../js/config.js';
@@ -282,4 +284,20 @@ test('normalizeCurrentWeather and fetchAirQualityByCoords normalize payloads saf
     () => normalizeForecastResponse({ list: [] }),
     (err) => err instanceof WeatherApiError && err.code === 'INVALID_PAYLOAD'
   );
+});
+
+test('getBackendBaseUrl and buildProxyUrl support separate deployed backend origins', () => {
+  assert.equal(getBackendBaseUrl(), '');
+  assert.equal(buildProxyUrl('weather', { city: 'Chennai' }), '/api/weather?q=Chennai');
+
+  globalThis.__SKYCAST_CONFIG__ = { API_BASE_URL: 'https://skycast-api.onrender.com/' };
+  try {
+    assert.equal(getBackendBaseUrl(), 'https://skycast-api.onrender.com');
+    assert.equal(
+      buildProxyUrl('forecast', { city: 'London' }),
+      'https://skycast-api.onrender.com/api/forecast?q=London'
+    );
+  } finally {
+    delete globalThis.__SKYCAST_CONFIG__;
+  }
 });

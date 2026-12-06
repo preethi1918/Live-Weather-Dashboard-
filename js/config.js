@@ -137,7 +137,29 @@ export function buildAirQualityUrl(lat, lon, apiKey, baseUrl = OPENWEATHER_BASE_
 }
 
 /**
- * Build relative Express backend proxy URLs (no API key exposed to client).
+ * Resolve optional deployed backend base URL for split frontend/backend hosting.
+ * Returns '' for same-origin Express hosting (default).
+ * @returns {string}
+ */
+export function getBackendBaseUrl() {
+  const globalConfigured = globalThis.__SKYCAST_CONFIG__?.API_BASE_URL;
+  if (typeof globalConfigured === 'string' && globalConfigured.trim()) {
+    return globalConfigured.trim().replace(/\/+$/, '');
+  }
+
+  if (typeof document !== 'undefined') {
+    const meta = document.querySelector('meta[name="skycast-api-base"]');
+    const metaValue = meta?.getAttribute('content');
+    if (typeof metaValue === 'string' && metaValue.trim()) {
+      return metaValue.trim().replace(/\/+$/, '');
+    }
+  }
+
+  return '';
+}
+
+/**
+ * Build Express backend proxy URLs (no API key exposed to client).
  * @param {'weather'|'forecast'|'air-quality'} resource
  * @param {{ city?: string, lat?: number, lon?: number }} query
  * @returns {string}
@@ -148,7 +170,7 @@ export function buildProxyUrl(resource, query) {
     forecast: PROXY_ENDPOINTS.FORECAST,
     'air-quality': PROXY_ENDPOINTS.AIR_QUALITY,
   };
-  const basePath = endpointMap[resource] || PROXY_ENDPOINTS.CURRENT_WEATHER;
+  const basePath = `${getBackendBaseUrl()}${endpointMap[resource] || PROXY_ENDPOINTS.CURRENT_WEATHER}`;
   const params = new URLSearchParams();
 
   if (query.city) {
@@ -193,7 +215,7 @@ export async function isBackendProxyAvailable({
   const timeoutId = setTimeout(() => controller.abort(), APP_CONFIG.PROXY_CHECK_TIMEOUT_MS);
 
   try {
-    const response = await fetchImpl(PROXY_ENDPOINTS.HEALTH, {
+    const response = await fetchImpl(`${getBackendBaseUrl()}${PROXY_ENDPOINTS.HEALTH}`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
       signal: controller.signal,

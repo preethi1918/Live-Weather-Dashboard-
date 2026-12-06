@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import {
   apiNotFoundHandler,
+  createCorsMiddleware,
   errorHandler,
   securityHeaders,
 } from './backend/middleware/errorHandler.js';
@@ -79,12 +80,26 @@ function blockSensitiveStaticPaths(req, res, next) {
 export function createSkyCastAppServer(options = {}) {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(securityHeaders);
 
+  app.use('/api', createCorsMiddleware(options.allowedOrigins));
   app.use('/api', createWeatherRouter(options));
   app.use('/api', apiNotFoundHandler);
 
   app.use(blockSensitiveStaticPaths);
+  app.get('/js/config.local.js', async (_req, res) => {
+    const localConfigPath = path.join(__dirname, 'js', 'config.local.js');
+    try {
+      const content = await fs.readFile(localConfigPath, 'utf8');
+      res.status(200).type('application/javascript; charset=utf-8').send(content);
+    } catch {
+      res
+        .status(200)
+        .type('application/javascript; charset=utf-8')
+        .send('/* Optional local dev config not present in production */\n');
+    }
+  });
   app.use('/css', express.static(path.join(__dirname, 'css')));
   app.use('/js', express.static(path.join(__dirname, 'js')));
   app.use('/assets', express.static(path.join(__dirname, 'assets')));
@@ -120,4 +135,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   server.listen(port, () => {
     console.log(`SkyCast Express server running at http://localhost:${port}`);
   });
+
+  const shutdown = () => {
+    server.close(() => {
+      process.exit(0);
+    });
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }

@@ -27,6 +27,44 @@ export function securityHeaders(_req, res, next) {
 }
 
 /**
+ * Configure CORS headers for `/api` routes using ALLOWED_ORIGINS (comma-separated) or '*'.
+ * When ALLOWED_ORIGINS is omitted, same-origin requests work automatically without wildcard headers.
+ * @param {string | (() => string | undefined)} [allowedOriginsInput]
+ */
+export function createCorsMiddleware(allowedOriginsInput = () => process.env.ALLOWED_ORIGINS) {
+  return (req, res, next) => {
+    const raw =
+      typeof allowedOriginsInput === 'function'
+        ? allowedOriginsInput()
+        : allowedOriginsInput;
+    const origins = String(raw || '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+    const requestOrigin = req.headers.origin;
+    if (origins.includes('*')) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    } else if (requestOrigin && origins.includes(requestOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+      res.setHeader('Vary', 'Origin');
+    }
+
+    if (origins.length > 0) {
+      res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
+    next();
+  };
+}
+
+/**
  * Handle unknown `/api/*` endpoints with JSON 404.
  */
 export function apiNotFoundHandler(_req, res) {
