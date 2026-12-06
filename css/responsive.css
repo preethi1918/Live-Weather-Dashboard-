@@ -122,6 +122,15 @@
     padding-inline: 14px;
   }
 
+  .navbar-top {
+    gap: 10px;
+  }
+
+  .nav-link {
+    padding: 6px 10px;
+    font-size: 0.84rem;
+  }
+
   .search-form {
     flex-direction: column;
     align-items: stretch;

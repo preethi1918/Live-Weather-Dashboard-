@@ -173,6 +173,7 @@ export function createSkyCastApp() {
   const elements = {
     body: document.body,
     main: document.getElementById('main-content'),
+    srAnnouncer: document.getElementById('sr-announcer'),
     navToggleBtn: document.getElementById('nav-toggle-btn'),
     navbarControls: document.getElementById('navbar-controls'),
     navLinks: document.querySelectorAll('.nav-link'),
@@ -366,6 +367,9 @@ export function createSkyCastApp() {
       ui.setLoadingState(false, Boolean(state.lastQuery));
       state.isLoading = false;
       ui.renderDashboard(state);
+      announceStatus(
+        `Loaded live weather for ${currentWeather.city}${currentWeather.country ? `, ${currentWeather.country}` : ''}: ${formatTemperature(currentWeather.tempC, state.unit)}, ${currentWeather.conditionDescription}.`
+      );
     } catch (error) {
       if (requestId !== state.activeRequestId) {
         return;
@@ -471,7 +475,18 @@ export function createSkyCastApp() {
     // Re-render strictly from cached Celsius state without issuing new API calls
     if (state.currentWeather || state.forecast) {
       ui.renderDashboard(state);
+      announceStatus(
+        `Switched temperature display to ${unit === 'imperial' ? 'Fahrenheit' : 'Celsius'}.`
+      );
     }
+  }
+
+  function announceStatus(message) {
+    if (!elements.srAnnouncer) return;
+    elements.srAnnouncer.textContent = '';
+    globalThis.requestAnimationFrame?.(() => {
+      elements.srAnnouncer.textContent = message;
+    });
   }
 
   function updateClearInputBtn() {
@@ -601,6 +616,28 @@ export function createSkyCastApp() {
     elements.apiModal.addEventListener('click', (event) => {
       if (event.target === elements.apiModal) {
         closeApiModal();
+      }
+    });
+
+    // Global keyboard shortcuts: Escape closes mobile controls; '/' focuses city search
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && elements.navbarControls?.classList.contains('is-open')) {
+        elements.navbarControls.classList.remove('is-open');
+        elements.navToggleBtn?.setAttribute('aria-expanded', 'false');
+        elements.navToggleBtn?.focus();
+      }
+
+      if (
+        event.key === '/' &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA' &&
+        !elements.apiModal?.hasAttribute('open')
+      ) {
+        event.preventDefault();
+        elements.searchInput.focus();
       }
     });
   }
