@@ -29,10 +29,10 @@
   <div class="sky-backdrop" aria-hidden="true"></div>
 
   <!-- Top Navigation & Search Header -->
-  <header class="site-header">
+  <header class="site-header" id="home">
     <nav class="navbar container" aria-label="Primary navigation">
       <div class="navbar-top">
-        <a href="#top" class="brand" id="top" aria-label="SkyCast Home">
+        <a href="#home" class="brand" id="top" aria-label="SkyCast Home">
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
               <circle cx="14" cy="14" r="6" fill="#FACC15" />
@@ -47,6 +47,12 @@
             <span class="brand-tagline">Live Weather Dashboard</span>
           </span>
         </a>
+
+        <ul class="nav-links" id="primary-nav-links">
+          <li><a href="#home" class="nav-link is-active" data-nav="home">Home</a></li>
+          <li><a href="#forecast-section" class="nav-link" data-nav="forecast">Forecast</a></li>
+          <li><a href="#about-section" class="nav-link" data-nav="about">About</a></li>
+        </ul>
 
         <button
           type="button"
@@ -289,6 +295,43 @@
       aria-live="polite"
       hidden
     ></section>
+
+    <!-- About SkyCast Section -->
+    <section id="about-section" class="about-section card-surface" aria-labelledby="about-heading">
+      <div class="about-header">
+        <div>
+          <span class="about-eyebrow">About SkyCast</span>
+          <h2 id="about-heading" class="section-title">Precision Global Weather Without Clutter</h2>
+        </div>
+        <p class="about-lead">
+          SkyCast pairs real-time OpenWeather telemetry with clean calendar-day forecast
+          aggregation, instant °C/°F unit conversion, and secure server-side API proxying.
+        </p>
+      </div>
+      <div class="about-grid">
+        <article class="about-card">
+          <h3>Live Atmospheric Data</h3>
+          <p>
+            Fetches live temperature, feels-like index, humidity, wind bearing, pressure,
+            visibility, and city-local sunrise/sunset times via Fetch API and Async/Await.
+          </p>
+        </article>
+        <article class="about-card">
+          <h3>True 5-Day Aggregation</h3>
+          <p>
+            Groups 40 three-hour forecast intervals by the destination city's local calendar
+            date to compute daily min, max, average temperatures, and rain probability.
+          </p>
+        </article>
+        <article class="about-card">
+          <h3>Protected API Credentials</h3>
+          <p>
+            Routes requests through an Express.js backend proxy using environment variables,
+            while keeping recent search history locally in your browser.
+          </p>
+        </article>
+      </div>
+    </section>
   </main>
 
   <!-- API Key Configuration Modal -->
