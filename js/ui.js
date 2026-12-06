@@ -406,7 +406,7 @@ export function createSkyCastUI(elements, callbacks) {
     elements.recentSection.hidden = false;
   }
 
-  function renderCurrentWeather({ weather, unit, lastQuery }) {
+  function renderCurrentWeather({ weather, airQuality = null, unit, lastQuery }) {
     if (!weather) {
       elements.currentSection.hidden = true;
       return;
@@ -528,7 +528,38 @@ export function createSkyCastUI(elements, callbacks) {
     sourceTag.textContent = 'Source: OpenWeather Live';
     updatedBar.append(updatedPill, sourceTag);
 
-    primary.append(locationRow, tempRow, updatedBar);
+    primary.append(locationRow, tempRow);
+
+    if (airQuality) {
+      const aqiRow = document.createElement('div');
+      aqiRow.className = 'aqi-card';
+
+      const aqiLeft = document.createElement('div');
+      aqiLeft.className = 'aqi-summary';
+
+      const aqiTitle = document.createElement('span');
+      aqiTitle.className = 'aqi-label';
+      aqiTitle.textContent = 'Air Quality';
+
+      const aqiBadge = document.createElement('span');
+      aqiBadge.className = `aqi-badge is-aqi-${airQuality.aqi}`;
+      aqiBadge.textContent = `AQI ${airQuality.aqi} · ${airQuality.label}`;
+
+      aqiLeft.append(aqiTitle, aqiBadge);
+
+      const aqiDetails = document.createElement('div');
+      aqiDetails.className = 'aqi-components';
+      const parts = [];
+      if (airQuality.pm25 !== null) parts.push(`PM2.5: ${airQuality.pm25.toFixed(1)} µg/m³`);
+      if (airQuality.pm10 !== null) parts.push(`PM10: ${airQuality.pm10.toFixed(1)} µg/m³`);
+      if (airQuality.o3 !== null) parts.push(`O₃: ${airQuality.o3.toFixed(1)} µg/m³`);
+      aqiDetails.textContent = parts.join(' · ') || 'OpenWeather Air Pollution API';
+
+      aqiRow.append(aqiLeft, aqiDetails);
+      primary.appendChild(aqiRow);
+    }
+
+    primary.appendChild(updatedBar);
 
     const detailsGrid = document.createElement('div');
     detailsGrid.className = 'weather-details-grid';
@@ -786,6 +817,7 @@ export function createSkyCastUI(elements, callbacks) {
   function renderDashboard(state) {
     renderCurrentWeather({
       weather: state.currentWeather,
+      airQuality: state.airQuality,
       unit: state.unit,
       lastQuery: state.lastQuery,
     });

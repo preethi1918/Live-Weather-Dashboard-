@@ -16,6 +16,7 @@ import {
 } from './config.js';
 import {
   WeatherApiError,
+  fetchAirQualityByCoords,
   fetchCurrentWeather,
   fetchCurrentWeatherByCoords,
 } from './weather.js';
@@ -179,6 +180,7 @@ export function createSkyCastApp() {
     recentSearches: loadRecentSearches(),
     currentWeather: null,
     forecast: null,
+    airQuality: null,
     lastQuery: null,
     isLoading: false,
     activeRequestId: 0,
@@ -246,6 +248,7 @@ export function createSkyCastApp() {
   function clearWeatherState() {
     state.currentWeather = null;
     state.forecast = null;
+    state.airQuality = null;
     ui.clearWeatherDisplay();
   }
 
@@ -296,8 +299,28 @@ export function createSkyCastApp() {
         return;
       }
 
+      let airQuality = null;
+      if (
+        typeof currentWeather.coord?.lat === 'number' &&
+        typeof currentWeather.coord?.lon === 'number'
+      ) {
+        try {
+          airQuality = await fetchAirQualityByCoords(
+            currentWeather.coord.lat,
+            currentWeather.coord.lon
+          );
+        } catch {
+          airQuality = null;
+        }
+      }
+
+      if (requestId !== state.activeRequestId) {
+        return;
+      }
+
       state.currentWeather = currentWeather;
       state.forecast = forecast;
+      state.airQuality = airQuality;
 
       if (recordHistory) {
         state.recentSearches = addRecentSearchEntry(state.recentSearches, {
@@ -409,6 +432,7 @@ export function createSkyCastApp() {
     if (state.currentWeather) {
       ui.renderCurrentWeather({
         weather: state.currentWeather,
+        airQuality: state.airQuality,
         unit: state.unit,
         lastQuery: state.lastQuery,
       });
