@@ -128,6 +128,9 @@ export function createSkyCastServer(options = {}) {
   return http.createServer(app);
 }
 
+const defaultApp = createSkyCastAppServer();
+export default defaultApp;
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await loadDotEnv();
   const port = Number(process.env.PORT) || 3000;
